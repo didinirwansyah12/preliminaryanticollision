@@ -319,6 +319,37 @@ def error_ellipse_at_station(df, station_index, n_points=40):
     return points
 
 
+def error_ellipse_rings(df, n_points=12, z_min=None, z_max=None):
+    """Ellipse rings at every survey station, separated by NaN.
+
+    Each ring is the existing station ellipse, so it lies perpendicular to
+    the local well path. NaN gaps let every ring for one well be drawn as a
+    single line trace. ``n_points`` is the number of samples around each ring.
+    """
+    if df is None or len(df) == 0:
+        return [], [], []
+    work = df.sort_values("MD").reset_index(drop=True)
+    xs, ys, zs = [], [], []
+    started = False
+    for i in range(len(work)):
+        z = float(work.loc[i, "Z"])
+        if z_min is not None and z < float(z_min) - 1e-9:
+            continue
+        if z_max is not None and z > float(z_max) + 1e-9:
+            continue
+        pts = error_ellipse_at_station(work, i, n_points=n_points)
+        if started:
+            xs.append(np.nan)
+            ys.append(np.nan)
+            zs.append(np.nan)
+        started = True
+        for x, y, zz in pts:
+            xs.append(float(x))
+            ys.append(float(y))
+            zs.append(float(zz))
+    return xs, ys, zs
+
+
 def select_ellipsoid_indices(df, start_md, end_md, interval_md):
     """
     Select survey stations for display only.

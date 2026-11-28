@@ -28,6 +28,7 @@ from trajectory import (
     calculate_all_wells,
     add_depth_dependent_uncertainty,
     error_ellipse_at_station,
+    error_ellipse_rings,
     select_ellipsoid_indices,
     preliminary_anti_collision,
     error_envelope_tube,
@@ -206,8 +207,27 @@ def _plot_static_3d(uresult, critical_row, color_map, surface_e, surface_n, surf
     return fig
 
 
+def _add_station_ellipse_rings(fig, well_df, name, color, origin, z_min=None, z_max=None, n_points=12):
+    """One Plotly trace of every survey-station ellipse for a single well."""
+    xs, ys, zs = error_ellipse_rings(well_df, n_points=n_points, z_min=z_min, z_max=z_max)
+    if len(xs) < 2:
+        return
+    ox, oy, oz = origin
+    fig.add_trace(go.Scatter3d(
+        x=[(v - ox) if np.isfinite(v) else np.nan for v in xs],
+        y=[(v - oy) if np.isfinite(v) else np.nan for v in ys],
+        z=[(v - oz) if np.isfinite(v) else np.nan for v in zs],
+        mode="lines",
+        name=f"{name} error rings",
+        legendgroup=str(name),
+        showlegend=False,
+        line=dict(width=2, color=color),
+        hoverinfo="skip",
+    ))
+
+
 def _plot_plotly_3d_anti_collision(uresult, selected, selected_well, color_map,
-                                   surface_e, surface_n, surface_z):
+                                   surface_e, surface_n, surface_z, show_rings=True):
     """Build the same Plotly 3D view used in Phase 3 for PDF export.
 
     The report intentionally reuses the Phase 3 coordinate system and visual
@@ -233,6 +253,7 @@ def _plot_plotly_3d_anti_collision(uresult, selected, selected_well, color_map,
             z=(odf["Z"] - surface_z).astype(float),
             mode="lines",
             name=str(well),
+            legendgroup=str(well),
             line=dict(width=4, color=color_map.get(str(well))),
             hovertemplate=(
                 f"<b>{well}</b><br>"
@@ -252,6 +273,7 @@ def _plot_plotly_3d_anti_collision(uresult, selected, selected_well, color_map,
         z=(new_plot["Z"] - surface_z).astype(float),
         mode="lines",
         name="New Well",
+        legendgroup="New Well",
         line=dict(width=7, color="#ff4b4b"),
         hovertemplate=(
             "<b>New Well</b><br>"
@@ -287,6 +309,15 @@ def _plot_plotly_3d_anti_collision(uresult, selected, selected_well, color_map,
             opacity=0.16,
             hoverinfo="skip",
         ))
+
+    # Survey-station error rings. One trace per well, same colors as the paths.
+    if show_rings:
+        origin = (surface_e, surface_n, surface_z)
+        _add_station_ellipse_rings(fig, new_ref, "New Well", "#ff4b4b", origin)
+        for well, odf in offset_ref.groupby("Well"):
+            _add_station_ellipse_rings(
+                fig, odf, str(well), color_map.get(str(well), "#999999"), origin
+            )
 
     # Critical separation line.
     nx = float(selected["New X"] - surface_e)
@@ -722,7 +753,8 @@ def generate_pdf_report(project, result, p3_detailed, uncertainty_result, phase3
             # and Kaleido for PNG export to the PDF.
             report_3d = _plot_plotly_3d_anti_collision(
                 uncertainty_result, critical_full, crit_well, cmap,
-                surface_e, surface_n, surface_z
+                surface_e, surface_n, surface_z,
+                show_rings=st.session_state.get("show_error_ellipse_rings", True),
             )
             story.append(_plotly_figure_to_rl(report_3d, width_mm=165))
 
@@ -2801,6 +2833,13 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
             "Focus Depth only controls the visible TVDSS range. Anti-collision results "
             "are still calculated over the full screening interval."
         )
+        show_error_rings = st.checkbox(
+            "Show error ellipse rings",
+            value=True,
+            key="show_error_ellipse_rings",
+            help="A ring at every survey station, perpendicular to that well. "
+                 "Click a well in the legend to hide its path and its rings.",
+        )
 
         fig_ac3 = go.Figure()
         if uresult.empty:
@@ -2832,6 +2871,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                         z=(odf["Z"] - new_surface_z).astype(float),
                         mode="lines",
                         name=str(well),
+                        legendgroup=str(well),
                         line=dict(width=4, color=color_map.get(str(well))),
                         hovertemplate=(
                             f"<b>{well}</b><br>"
@@ -2854,6 +2894,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                     z=(new_plot["Z"] - new_surface_z).astype(float),
                     mode="lines",
                     name="New Well",
+                    legendgroup="New Well",
                     line=dict(width=7, color="#ff4b4b"),
                     hovertemplate=(
                         "<b>New Well</b><br>"
@@ -2887,6 +2928,19 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                     opacity=0.16,
                     hoverinfo="skip",
                 ))
+
+            # One combined ring trace per well, at every visible survey station.
+            if show_error_rings:
+                ring_origin = (new_surface_e, new_surface_n, new_surface_z)
+                _add_station_ellipse_rings(
+                    fig_ac3, new_ref, "New Well", "#ff4b4b", ring_origin,
+                    z_min=focus_low, z_max=focus_high,
+                )
+                for well, odf in offset_ref.groupby("Well"):
+                    _add_station_ellipse_rings(
+                        fig_ac3, odf, str(well), color_map.get(str(well), "#999999"), ring_origin,
+                        z_min=focus_low, z_max=focus_high,
+                    )
 
             # Build critical rows for the selected pair.
             new_row = {
