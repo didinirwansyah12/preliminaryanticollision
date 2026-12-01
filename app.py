@@ -413,8 +413,25 @@ def _plot_plotly_3d_anti_collision(uresult, selected, selected_well, color_map,
     return fig
 
 
+def _ensure_plotly_chrome():
+    """Make sure Kaleido can find a browser before exporting a figure.
+
+    Kaleido 1.x does not ship Chrome. Community Cloud installs packages.txt
+    with apt-get, and that step fails the whole deploy when Debian's security
+    Release file is expired, so Chromium is not installed that way. Kaleido
+    downloads Chrome the first time a report is exported if none is present.
+    """
+    from choreographer.browsers.chromium import Chromium
+
+    if Chromium.find_browser(skip_local=False):
+        return
+    import kaleido
+    kaleido.get_chrome_sync()
+
+
 def _plotly_figure_to_rl(fig, width_mm=165):
     """Export a Plotly figure to PNG for embedding in the PDF report."""
+    _ensure_plotly_chrome()
     buf = io.BytesIO()
     fig.write_image(buf, format="png", scale=2)
     buf.seek(0)
@@ -1231,19 +1248,19 @@ def _show_saved_work_uploader():
 if not st.session_state.get("entry_mode"):
     choice_left, choice_right = st.columns(2)
     with choice_left:
-        if st.button("Upload previous work", use_container_width=True, key="choose_upload_previous"):
+        if st.button("Upload previous work", width="stretch", key="choose_upload_previous"):
             st.session_state["entry_mode"] = "upload"
             st.session_state["work_restored"] = False
             st.rerun()
     with choice_right:
-        if st.button("Analyze new well", type="primary", use_container_width=True, key="choose_analyze_new"):
+        if st.button("Analyze new well", type="primary", width="stretch", key="choose_analyze_new"):
             st.session_state["entry_mode"] = "new"
             st.rerun()
     st.stop()
 
 start_bar, download_bar = st.columns([1, 2])
 with start_bar:
-    if st.button("Start over", key="start_over", use_container_width=True):
+    if st.button("Start over", key="start_over", width="stretch"):
         st.session_state.pop("entry_mode", None)
         st.rerun()
 with download_bar:
@@ -1253,7 +1270,7 @@ with download_bar:
         file_name="anticollision_work.json",
         mime="application/json",
         key="download_work",
-        use_container_width=True,
+        width="stretch",
     )
 
 if st.session_state.get("entry_mode") == "upload" and not st.session_state.get("work_restored"):
@@ -1304,7 +1321,7 @@ with col_template:
         data=template_data,
         file_name="Offset_Well_Input_Template.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True,
+        width="stretch",
         key="offset_template_download",
     )
 
@@ -1319,10 +1336,10 @@ if uploaded:
         c1, c2 = st.columns(2)
         with c1:
             st.write("Well Header")
-            st.dataframe(header_df, use_container_width=True)
+            st.dataframe(header_df, width="stretch")
         with c2:
             st.write("Survey")
-            st.dataframe(survey_df, use_container_width=True)
+            st.dataframe(survey_df, width="stretch")
 
         if st.button("Calculate Offset Well Trajectories", type="primary"):
             result = calculate_all_wells(header_df, survey_df)
@@ -1347,7 +1364,7 @@ if "result" in st.session_state:
             ["Well", "MD", "Inclination", "Azimuth",
              "TVD", "X", "Y", "Z", "DLS"]
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -1379,7 +1396,7 @@ if "result" in st.session_state:
         yaxis_scaleanchor="x",
         height=600,
     )
-    st.plotly_chart(fig_plan, use_container_width=True)
+    st.plotly_chart(fig_plan, width="stretch")
 
     st.subheader("4. 3D Well View")
     fig3d = go.Figure()
@@ -1414,7 +1431,7 @@ if "result" in st.session_state:
             aspectmode="data",
         ),
     )
-    st.plotly_chart(fig3d, use_container_width=True)
+    st.plotly_chart(fig3d, width="stretch")
 
     st.subheader("5. Summary")
     summary = (
@@ -1427,7 +1444,7 @@ if "result" in st.session_state:
         )
         .reset_index()
     )
-    st.dataframe(summary, use_container_width=True, hide_index=True)
+    st.dataframe(summary, width="stretch", hide_index=True)
 
     csv = result.to_csv(index=False).encode("utf-8")
     st.download_button(
@@ -1487,7 +1504,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
                 file_name="New_Well_Input_Template.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 key="p3_template_download",
-                use_container_width=True,
+                width="stretch",
             )
 
         design_header = None
@@ -1524,12 +1541,12 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
                 preview = design_survey[
                     design_survey["Well"].astype(str).str.strip() == design_well
                 ]
-                st.dataframe(preview, use_container_width=True, hide_index=True)
+                st.dataframe(preview, width="stretch", hide_index=True)
                 use_saved_upload = bool(st.session_state.get("recalculate_work"))
                 if st.button(
                     "Use uploaded trajectory",
                     type="primary",
-                    use_container_width=True,
+                    width="stretch",
                     key="p3_use_upload",
                 ) or use_saved_upload:
                     detailed, survey, surface = load_design_well(
@@ -2081,7 +2098,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
         calculate_requested = st.button(
             "Calculate New Well Trajectory",
             type="primary",
-            use_container_width=True,
+            width="stretch",
             key="p3_calculate",
         ) or bool(st.session_state.get("recalculate_work"))
         if calculate_requested:
@@ -2311,7 +2328,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
 
         st.dataframe(
             p3_display_summary,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -2385,7 +2402,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
             ax_v.legend(loc="upper right", fontsize=9)
 
             fig_v.tight_layout()
-            st.pyplot(fig_v, use_container_width=True)
+            st.pyplot(fig_v, width="stretch")
             plt.close(fig_v)
 
         # Static image-style Azimuth View.
@@ -2459,7 +2476,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
             ax_a.legend(loc="upper left", fontsize=9)
 
             fig_a.tight_layout()
-            st.pyplot(fig_a, use_container_width=True)
+            st.pyplot(fig_a, width="stretch")
             plt.close(fig_a)
 
 
@@ -2554,7 +2571,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
                 ax_cp.set_aspect("equal", adjustable="box")
                 ax_cp.legend(loc="best", fontsize=8)
                 fig_cp.tight_layout()
-                st.pyplot(fig_cp, use_container_width=True)
+                st.pyplot(fig_cp, width="stretch")
                 plt.close(fig_cp)
 
             with p3_cv2:
@@ -2664,7 +2681,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
                         ),
                     ),
                 )
-                st.plotly_chart(fig_c3, use_container_width=True, config={"displaylogo": False})
+                st.plotly_chart(fig_c3, width="stretch", config={"displaylogo": False})
 
         st.header("Detailed Survey Results")
 
@@ -2679,7 +2696,7 @@ with st.expander("Phase 2 — New Well Trajectory", expanded=False):
 
         st.dataframe(
             p3_display_detail,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -2737,7 +2754,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
     if st.button(
         "Run Anti-Collision Analysis",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         key="phase3_run_anti_collision",
     ):
         try:
@@ -2786,7 +2803,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
             display_summary[col] = display_summary[col].map(
                 lambda x: f"{x:,.2f}" if np.isfinite(float(x)) else "∞"
             )
-        st.dataframe(display_summary, use_container_width=True, hide_index=True)
+        st.dataframe(display_summary, width="stretch", hide_index=True)
 
         st.subheader("3. Critical Separation Location")
         selected_well = st.selectbox(
@@ -3094,7 +3111,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
             )
             st.plotly_chart(
                 fig_ac3,
-                use_container_width=True,
+                width="stretch",
                 config={"displaylogo": False},
             )
 
@@ -3164,7 +3181,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                     hovermode="closest",
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                st.plotly_chart(fig_ctc, use_container_width=True, config={"displaylogo": False})
+                st.plotly_chart(fig_ctc, width="stretch", config={"displaylogo": False})
 
             with sf_col:
                 st.subheader("6. SF Plot")
@@ -3230,7 +3247,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                     hovermode="closest",
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                st.plotly_chart(fig_sf, use_container_width=True, config={"displaylogo": False})
+                st.plotly_chart(fig_sf, width="stretch", config={"displaylogo": False})
 
         st.subheader("7. Detailed Screening Results")
         if not phase3_details.empty:
@@ -3256,7 +3273,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                 detail_display[col] = detail_display[col].map(
                     lambda x: f"{x:,.2f}" if np.isfinite(float(x)) else "∞"
                 )
-            st.dataframe(detail_display, use_container_width=True, hide_index=True)
+            st.dataframe(detail_display, width="stretch", hide_index=True)
 
             ac_csv = phase3_details.to_csv(index=False).encode("utf-8")
             st.download_button(
@@ -3289,7 +3306,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                 True,
             )
 
-            if st.button("Generate Preliminary Anti-Collision PDF Report", type="primary", use_container_width=True, key="generate_pdf_report"):
+            if st.button("Generate Preliminary Anti-Collision PDF Report", type="primary", width="stretch", key="generate_pdf_report"):
                 try:
                     # Pull the actual Phase 2 design inputs saved when the trajectory was calculated.
                     p3_saved_inputs = st.session_state.get("p3_inputs", {})
@@ -3340,7 +3357,7 @@ if "result" in st.session_state and "p3_detailed" in st.session_state:
                     file_name="preliminary_anti_collision_assessment.pdf",
                     mime="application/pdf",
                     key="download_pdf_report",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
     st.caption(
